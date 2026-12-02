@@ -1,0 +1,34 @@
+name: Public package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Test installer
+        run: bash scripts/test-install.sh
+      - name: Test public export boundaries
+        run: bash scripts/test-export-public.sh
+      - name: Build isolated public package and run self-tests
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+        run: ./scripts/package-public.sh "$RELEASE_TAG"
+      - name: Upload verified package
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: MiRemote-macos-arm64
+          path: |
+            .build/public-release/*/MiRemote-macos-arm64.zip
+            .build/public-release/*/SHA256SUMS
+          if-no-files-found: error

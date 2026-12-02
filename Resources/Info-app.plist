@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.miremote.controller</string>
+    <key>CFBundleName</key>
+    <string>MiRemote</string>
+    <key>CFBundleDisplayName</key>
+    <string>MiRemote</string>
+    <key>CFBundleExecutable</key>
+    <string>miremote</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@SHORT_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@BUILD_VERSION@</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>LSUIElement</key>
+    <false/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>连接小米蓝牙遥控器并接收语音数据。</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>为遥控器语音配置音频通道，将声音交给所选语音输入工具。</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

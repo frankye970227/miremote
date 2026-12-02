@@ -1,0 +1,14 @@
+.build/
+dist/
+.DS_Store
+._*
+*.dmg
+*.wav
+*.log
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+MiRemote-config.json

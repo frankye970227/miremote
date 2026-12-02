@@ -1,0 +1,7 @@
+MiRemote public distribution
+
+Based on https://github.com/godarrenw/mi_remote_control
+Upstream baseline: c2c92899e6a8ecf9dbd85212a1ee2842b0343ec0
+Modifications and distribution: https://github.com/frankye970227/miremote
+The original MIT license and copyright notice are retained in LICENSE.
+This distribution is not an official Xiaomi product.
