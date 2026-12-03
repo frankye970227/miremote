@@ -6,13 +6,15 @@
 
 ## 让 AI 帮你安装
 
-下载 [安装 Skill](https://github.com/frankye970227/miremote/releases/download/skill-v1.1.0/miremote-installer.zip)，交给可以联网、执行你本机命令的 AI 助手，然后说：
+下载 [安装 Skill](https://github.com/frankye970227/miremote/releases/download/skill-v1.2.0/miremote-installer.zip)，交给可以联网、执行你本机命令的 AI 助手，然后说：
 
 > 请使用这个 Skill，帮我下载并安装小米遥控器，检查环境，再引导我连接遥控器。
 
-也可以直接把 [SKILL.md](https://github.com/frankye970227/miremote/releases/download/skill-v1.1.0/SKILL.md) 文件交给 AI。它会获取经过校验的安装脚本，并完成下载、安装和检查。应用安装无需 Xcode、Homebrew 或创建签名证书。
+也可以直接把 [SKILL.md](https://github.com/frankye970227/miremote/releases/download/skill-v1.2.0/SKILL.md) 文件交给 AI。它会获取经过校验的安装脚本，并完成下载、安装和检查。应用安装无需 Xcode、Homebrew 或创建签名证书。
 
 Skill 每次安装或升级都会查询最新稳定应用发行版，再固定本次版本下载并校验；后续普通应用更新无需更新 Skill。用户明确指定版本时才使用指定版本。查询失败或缺少安装附件时会停止，不会悄悄安装旧版。
+
+普通请求默认下载并安装成品应用；明确需要源码时，Skill 可获取仓库当次默认分支的最新代码，或在 Git 已可用时克隆仓库。源码下载无需先安装开发工具，也不会自动开始构建。应用与源码分别跟随各自的最新入口，无需随普通应用或源码更新而修改 Skill。
 
 AI 在远端电脑或纯网页中运行时，需要将安装命令交给你在目标 Mac 上执行；它不能从远端为你的 Mac 授权或连接蓝牙。
 
