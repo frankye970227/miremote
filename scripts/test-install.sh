@@ -18,6 +18,7 @@ mkdir -p "$MOCK_BIN"
 
 make_fixture() {
     local name="$1" identifier="${2:-com.miremote.controller}" minimum="${3:-14.0}"
+    local version="${4:-0.2.0}"
     local directory="$TEST_ROOT/fixture-$name"
     mkdir -p "$directory/MiRemote.app/Contents/MacOS" "$directory/MiRemote.app/Contents/Resources"
     cat > "$directory/MiRemote.app/Contents/Info.plist" <<EOF
@@ -25,7 +26,7 @@ make_fixture() {
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>$identifier</string>
-<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleExecutable</key><string>miremote</string>
 <key>LSMinimumSystemVersion</key><string>$minimum</string>
 </dict></plist>
@@ -40,12 +41,23 @@ make_fixture old
 make_fixture new
 make_fixture wrong-id org.example.other
 make_fixture newer-os com.miremote.controller 99.0
+make_fixture future com.miremote.controller 14.0 0.3.0
 mkdir -p "$TEST_ROOT/symlink/MiRemote.app"
 ln -s /etc "$TEST_ROOT/symlink/MiRemote.app/link"
 (cd "$TEST_ROOT/symlink" && /usr/bin/zip -qry "$TEST_ROOT/symlink.zip" MiRemote.app)
 shasum -a 256 "$TEST_ROOT/symlink.zip" | awk '{ print $1 "  MiRemote-macos-arm64.zip" }' > "$TEST_ROOT/symlink.sums"
 printf '%064d  MiRemote-macos-arm64.zip\n' 0 > "$TEST_ROOT/bad.sums"
-printf '{"tag_name":"v0.2.0"}\n' > "$TEST_ROOT/release.json"
+make_release() {
+    local output="$1" tag="$2"
+    cat > "$output" <<EOF
+{"tag_name":"$tag","draft":false,"prerelease":false,"assets":[
+  {"name":"MiRemote-macos-arm64.zip","state":"uploaded","browser_download_url":"https://github.com/frankye970227/miremote/releases/download/$tag/MiRemote-macos-arm64.zip"},
+  {"name":"SHA256SUMS","state":"uploaded","browser_download_url":"https://github.com/frankye970227/miremote/releases/download/$tag/SHA256SUMS"}
+]}
+EOF
+}
+make_release "$TEST_ROOT/stable.json" v0.2.0
+make_release "$TEST_ROOT/future.json" v0.3.0
 
 cat > "$MOCK_BIN/curl" <<'EOF'
 #!/bin/bash
@@ -60,9 +72,18 @@ while [ "$#" -gt 0 ]; do
 done
 printf '%s\n' "$url" >> "$TEST_ROOT/curl.log"
 case "$url" in
-    */releases/latest) cp "$TEST_ROOT/release.json" "$output" ;;
-    */MiRemote-macos-arm64.zip) cp "$FIXTURE_ARCHIVE" "$output" ;;
-    */SHA256SUMS) cp "$FIXTURE_SUMS" "$output" ;;
+    */releases/latest)
+        [ "${MOCK_METADATA_FAILURE:-0}" != 1 ] || exit 22
+        cp "$MOCK_LATEST_MANIFEST" "$output" ;;
+    */releases/tags/*)
+        [ "${MOCK_METADATA_FAILURE:-0}" != 1 ] || exit 22
+        cp "$MOCK_TAG_MANIFEST" "$output" ;;
+    */MiRemote-macos-arm64.zip)
+        [ "${MOCK_APP_DOWNLOAD_FAILURE:-0}" != 1 ] || exit 22
+        cp "$FIXTURE_ARCHIVE" "$output" ;;
+    */SHA256SUMS)
+        [ "${MOCK_SUM_DOWNLOAD_FAILURE:-0}" != 1 ] || exit 22
+        cp "$FIXTURE_SUMS" "$output" ;;
     *) exit 22 ;;
 esac
 EOF
@@ -124,15 +145,28 @@ new_case() {
     DESTINATION="$CASE_DIR/MiRemote.app"
     export EXPECTED_DESTINATION="$DESTINATION"
     unset MOCK_SYSTEM MOCK_MACHINE MOCK_OS_VERSION MOCK_RUNNING MOCK_FAIL_INSTALLED \
-        MOCK_ARCH MOCK_TRAVERSAL MOCK_BAD_SIGNATURE || true
+        MOCK_ARCH MOCK_TRAVERSAL MOCK_BAD_SIGNATURE MOCK_METADATA_FAILURE \
+        MOCK_APP_DOWNLOAD_FAILURE MOCK_SUM_DOWNLOAD_FAILURE || true
     export FIXTURE_ARCHIVE="$TEST_ROOT/new.zip" FIXTURE_SUMS="$TEST_ROOT/new.sums"
+    export MOCK_LATEST_MANIFEST="$CASE_DIR/latest.json" MOCK_TAG_MANIFEST="$CASE_DIR/tagged.json"
+    cp "$TEST_ROOT/stable.json" "$MOCK_LATEST_MANIFEST"
+    cp "$TEST_ROOT/stable.json" "$MOCK_TAG_MANIFEST"
+    : > "$TEST_ROOT/curl.log"
 }
 seed_old() { /usr/bin/ditto "$TEST_ROOT/fixture-old/MiRemote.app" "$DESTINATION"; }
 assert_old() { [ "$(cat "$DESTINATION/Contents/Resources/version")" = old ]; }
 assert_new() { [ "$(cat "$DESTINATION/Contents/Resources/version")" = new ]; }
 run_install() { bash "$ROOT/scripts/install.sh" --version v0.2.0 --destination "$DESTINATION" --no-open "$@" > "$CASE_DIR/output" 2>&1; }
+run_latest() { bash "$ROOT/scripts/install.sh" --destination "$DESTINATION" --no-open "$@" > "$CASE_DIR/output" 2>&1; }
 expect_failure() {
     if run_install "$@"; then cat "$CASE_DIR/output"; echo 'FAIL: expected refusal' >&2; exit 1; fi
+}
+expect_latest_failure() {
+    if run_latest; then cat "$CASE_DIR/output"; echo 'FAIL: expected latest refusal' >&2; exit 1; fi
+}
+assert_metadata_only() {
+    [ "$(wc -l < "$TEST_ROOT/curl.log" | tr -d ' ')" = 1 ]
+    ! grep -q '/releases/download/' "$TEST_ROOT/curl.log"
 }
 pass() { printf 'PASS  %s\n' "$1"; }
 
@@ -245,8 +279,11 @@ pass 'invalid bundle, minimum OS, x86, text, universal, arm64e and invalid signa
 
 new_case
 seed_old
+make_release "$MOCK_TAG_MANIFEST" v0.3.0
 expect_failure --version v0.3.0
 assert_old
+grep -q '/releases/download/v0.3.0/MiRemote-macos-arm64.zip$' "$TEST_ROOT/curl.log"
+grep -q 'App 的签名、身份、可执行文件架构或最低系统版本校验失败' "$CASE_DIR/output"
 pass 'App version must match the requested Release tag'
 
 new_case
@@ -256,12 +293,98 @@ run_install --check
 pass 'check mode performs no download or installation'
 
 new_case
-rm -f "$TEST_ROOT/curl.log"
-bash "$ROOT/scripts/install.sh" --destination "$DESTINATION" --no-open > "$CASE_DIR/output" 2>&1
+seed_old
+cp "$TEST_ROOT/future.json" "$MOCK_LATEST_MANIFEST"
+export FIXTURE_ARCHIVE="$TEST_ROOT/future.zip" FIXTURE_SUMS="$TEST_ROOT/future.sums"
+run_latest
+[ "$(cat "$DESTINATION/Contents/Resources/version")" = future ]
+[ "$(plutil -extract CFBundleShortVersionString raw -o - "$DESTINATION/Contents/Info.plist")" = 0.3.0 ]
+[ "$(grep -c '/releases/latest$' "$TEST_ROOT/curl.log")" = 1 ]
+[ "$(grep -c '/releases/download/v0.3.0/MiRemote-macos-arm64.zip$' "$TEST_ROOT/curl.log")" = 1 ]
+[ "$(grep -c '/releases/download/v0.3.0/SHA256SUMS$' "$TEST_ROOT/curl.log")" = 1 ]
+[ "$(wc -l < "$TEST_ROOT/curl.log" | tr -d ' ')" = 3 ]
+! grep -q '/releases/download/v0.2.0/' "$TEST_ROOT/curl.log"
+pass 'unchanged installer resolves latest once and installs a future App from one exact tag'
+
+new_case
+cp "$TEST_ROOT/future.json" "$MOCK_LATEST_MANIFEST"
+run_install
 assert_new
-grep -q '/releases/latest$' "$TEST_ROOT/curl.log"
-grep -q '/releases/download/v0.2.0/MiRemote-macos-arm64.zip$' "$TEST_ROOT/curl.log"
-pass 'latest API is resolved once, then assets use the exact tag'
+! grep -q '/releases/latest$' "$TEST_ROOT/curl.log"
+[ "$(grep -c '/releases/tags/v0.2.0$' "$TEST_ROOT/curl.log")" = 1 ]
+[ "$(grep -c '/releases/download/v0.2.0/' "$TEST_ROOT/curl.log")" = 2 ]
+[ "$(wc -l < "$TEST_ROOT/curl.log" | tr -d ' ')" = 3 ]
+pass 'explicit stable version skips latest and downloads only the requested tag'
+
+new_case
+seed_old
+cp "$TEST_ROOT/future.json" "$MOCK_TAG_MANIFEST"
+expect_failure
+assert_old
+assert_metadata_only
+grep -q '/releases/tags/v0.2.0$' "$TEST_ROOT/curl.log"
+pass 'explicit version rejects mismatched metadata without falling back'
+
+new_case
+seed_old
+plutil -replace prerelease -bool true "$MOCK_TAG_MANIFEST"
+expect_failure
+assert_old
+assert_metadata_only
+! grep -q '/releases/latest$' "$TEST_ROOT/curl.log"
+pass 'explicit version also refuses prereleases'
+
+for invalid_release in api-failure invalid-json missing-tag tag-type unsafe-tag \
+    missing-draft draft-type draft missing-prerelease prerelease-type prerelease \
+    missing-assets assets-type missing-app missing-sums duplicate-app duplicate-sums \
+    app-not-uploaded sums-not-uploaded app-wrong-url sums-wrong-url asset-name-type; do
+    new_case
+    seed_old
+    cp "$TEST_ROOT/future.json" "$MOCK_LATEST_MANIFEST"
+    case "$invalid_release" in
+        api-failure) export MOCK_METADATA_FAILURE=1 ;;
+        invalid-json) printf '{broken JSON\n' > "$MOCK_LATEST_MANIFEST" ;;
+        missing-tag) plutil -remove tag_name "$MOCK_LATEST_MANIFEST" ;;
+        tag-type) plutil -replace tag_name -integer 300 "$MOCK_LATEST_MANIFEST" ;;
+        unsafe-tag) plutil -replace tag_name -string 'v0.3.0/../v0.2.0' "$MOCK_LATEST_MANIFEST" ;;
+        missing-draft) plutil -remove draft "$MOCK_LATEST_MANIFEST" ;;
+        draft-type) plutil -replace draft -string false "$MOCK_LATEST_MANIFEST" ;;
+        draft) plutil -replace draft -bool true "$MOCK_LATEST_MANIFEST" ;;
+        missing-prerelease) plutil -remove prerelease "$MOCK_LATEST_MANIFEST" ;;
+        prerelease-type) plutil -replace prerelease -string false "$MOCK_LATEST_MANIFEST" ;;
+        prerelease) plutil -replace prerelease -bool true "$MOCK_LATEST_MANIFEST" ;;
+        missing-assets) plutil -remove assets "$MOCK_LATEST_MANIFEST" ;;
+        assets-type) plutil -replace assets -string invalid "$MOCK_LATEST_MANIFEST" ;;
+        missing-app) plutil -remove assets.0 "$MOCK_LATEST_MANIFEST" ;;
+        missing-sums) plutil -remove assets.1 "$MOCK_LATEST_MANIFEST" ;;
+        duplicate-app) plutil -insert assets.2 -json '{"name":"MiRemote-macos-arm64.zip","state":"uploaded","browser_download_url":"https://github.com/frankye970227/miremote/releases/download/v0.3.0/MiRemote-macos-arm64.zip"}' "$MOCK_LATEST_MANIFEST" ;;
+        duplicate-sums) plutil -insert assets.2 -json '{"name":"SHA256SUMS","state":"uploaded","browser_download_url":"https://github.com/frankye970227/miremote/releases/download/v0.3.0/SHA256SUMS"}' "$MOCK_LATEST_MANIFEST" ;;
+        app-not-uploaded) plutil -replace assets.0.state -string starter "$MOCK_LATEST_MANIFEST" ;;
+        sums-not-uploaded) plutil -replace assets.1.state -string starter "$MOCK_LATEST_MANIFEST" ;;
+        app-wrong-url) plutil -replace assets.0.browser_download_url -string 'https://github.com/frankye970227/miremote/releases/download/v0.2.0/MiRemote-macos-arm64.zip' "$MOCK_LATEST_MANIFEST" ;;
+        sums-wrong-url) plutil -replace assets.1.browser_download_url -string 'https://example.invalid/SHA256SUMS' "$MOCK_LATEST_MANIFEST" ;;
+        asset-name-type) plutil -replace assets.0.name -integer 1 "$MOCK_LATEST_MANIFEST" ;;
+    esac
+    expect_latest_failure
+    assert_old
+    assert_metadata_only
+    [ "$(grep -c '/releases/latest$' "$TEST_ROOT/curl.log")" = 1 ]
+    pass "latest rejects $invalid_release before any App download; no old-version fallback"
+done
+
+for failed_download in app sums; do
+    new_case
+    seed_old
+    cp "$TEST_ROOT/future.json" "$MOCK_LATEST_MANIFEST"
+    export FIXTURE_ARCHIVE="$TEST_ROOT/future.zip" FIXTURE_SUMS="$TEST_ROOT/future.sums"
+    if [ "$failed_download" = app ]; then export MOCK_APP_DOWNLOAD_FAILURE=1
+    else export MOCK_SUM_DOWNLOAD_FAILURE=1; fi
+    expect_latest_failure
+    assert_old
+    [ "$(grep -c '/releases/latest$' "$TEST_ROOT/curl.log")" = 1 ]
+    ! grep -q '/releases/download/v0.2.0/' "$TEST_ROOT/curl.log"
+    pass "failed $failed_download download preserves old App without fallback"
+done
 
 [ ! -e "$TEST_ROOT/lipo.called" ]
 pass 'installer requires no lipo developer-tools invocation'

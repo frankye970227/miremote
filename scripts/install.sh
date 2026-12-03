@@ -156,11 +156,37 @@ download() {
     curl --fail --location --silent --show-error --proto '=https' --proto-redir '=https' \
         --tlsv1.2 --retry 2 --connect-timeout 15 --max-time 300 --output "$2" "$1"
 }
-if [ -z "$VERSION" ]; then
-    download "https://api.github.com/repos/$REPOSITORY/releases/latest" "$WORK/release.json"
-    VERSION="$(plist_value "$WORK/release.json" tag_name)" || die "无法解析最新 Release tag。"
-    valid_version "$VERSION" || die "最新 Release 返回了不安全的版本号。"
+# Resolve once, then keep both downloads on that same release even if a newer
+# application is published while this installation is in progress.
+RELEASE_ENDPOINT="https://api.github.com/repos/$REPOSITORY/releases/latest"
+if [ -n "$VERSION" ]; then
+    RELEASE_ENDPOINT="https://api.github.com/repos/$REPOSITORY/releases/tags/$VERSION"
 fi
+download "$RELEASE_ENDPOINT" "$WORK/release.json"
+release_value() { plutil -extract "$1" raw -expect "$2" -o - "$WORK/release.json" 2>/dev/null; }
+RESOLVED_VERSION="$(release_value tag_name string)" || die "无法解析 Release 版本号。"
+valid_version "$RESOLVED_VERSION" || die "Release 返回了不安全的版本号。"
+[ -z "$VERSION" ] || [ "$RESOLVED_VERSION" = "$VERSION" ] || die "Release 版本与指定版本不一致。"
+[ "$(release_value draft bool)" = false ] || die "Release 是草稿或缺少有效的发布状态。"
+[ "$(release_value prerelease bool)" = false ] || die "Release 是预发布版或缺少有效的稳定状态。"
+VERSION="$RESOLVED_VERSION"
+ASSET_COUNT="$(release_value assets array)" || die "Release 缺少有效的附件列表。"
+[[ "$ASSET_COUNT" =~ ^[0-9]+$ ]] || die "Release 附件列表无法解析。"
+APP_MATCHES=0
+SUM_MATCHES=0
+for ((INDEX=0; INDEX<ASSET_COUNT; INDEX++)); do
+    NAME="$(release_value "assets.$INDEX.name" string)" || die "Release 附件名称无效。"
+    case "$NAME" in
+        "$ASSET"|SHA256SUMS)
+            [ "$(release_value "assets.$INDEX.state" string)" = uploaded ] || die "Release 必需附件尚未上传完成：$NAME"
+            EXPECTED_URL="https://github.com/$REPOSITORY/releases/download/$VERSION/$NAME"
+            [ "$(release_value "assets.$INDEX.browser_download_url" string)" = "$EXPECTED_URL" ] || die "Release 必需附件下载地址不匹配：$NAME"
+            if [ "$NAME" = "$ASSET" ]; then APP_MATCHES=$((APP_MATCHES + 1)); else SUM_MATCHES=$((SUM_MATCHES + 1)); fi
+            ;;
+    esac
+done
+[ "$APP_MATCHES" = 1 ] && [ "$SUM_MATCHES" = 1 ] || die "Release 必须恰有一个 $ASSET 和一个 SHA256SUMS；不会退回旧版本。"
+say "本次安装固定使用正式 Release：$VERSION"
 BASE_URL="https://github.com/$REPOSITORY/releases/download/$VERSION"
 say "下载 MiRemote ${VERSION}。"
 download "$BASE_URL/$ASSET" "$WORK/$ASSET"
