@@ -498,7 +498,7 @@ enum SelfTest {
             voiceRules["com.example.bad"] = VoiceTriggerRule(
                 keyName: "invalid", mode: "invalid", imeBundlePrefix: nil)
             let safeVoice = VoiceTriggerRouting.resolve(voiceRules, bundleID: "com.example.bad")
-            expect(safeVoice.keyName == "right_option" && safeVoice.mode == .hold,
+            expect(safeVoice.keyName == "left_ctrl" && safeVoice.mode == .hold,
                    "坏语音按键/模式安全回退")
         }
 
@@ -1269,7 +1269,7 @@ enum SelfTest {
         // CZ-4. 语音触发三级合并：CLI 覆盖 配置(voiceProfiles.global) 覆盖 内置默认。
         do {
             let d = AppServices.startupVoiceTriggerConfig(globalRule: nil, cliKey: nil, cliMode: nil, cliIME: nil)
-            expect(d == VoiceTriggerConfig(), "无配置无 CLI = 内置默认（右Option/hold/豆包）")
+            expect(d == VoiceTriggerConfig.weChatPTT, "无配置无 CLI = 内置默认（左Control/hold/微信输入法）")
             let rule = VoiceTriggerRule(keyName: "fn", mode: "tap", imeBundlePrefix: "com.example.ime")
             let c = AppServices.startupVoiceTriggerConfig(globalRule: rule, cliKey: nil, cliMode: nil, cliIME: nil)
             expect(c.keyName == "fn" && c.mode == .tap && c.imeBundlePrefix == "com.example.ime",

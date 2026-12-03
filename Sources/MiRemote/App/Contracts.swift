@@ -193,10 +193,10 @@ struct KeyBinding: Codable {
 /// 遥控器开始传音频时，要向当前 App 发送的语音工具快捷键。
 /// App 未单独配置时继承 `voiceProfiles["global"]`。
 struct VoiceTriggerRule: Codable, Equatable {
-    var keyName: String = "right_option"
+    var keyName: String = "left_ctrl"
     var mode: String = "hold"
-    /// nil 表示独立语音 App（不切输入法）；豆包输入法使用其 bundle id 前缀。
-    var imeBundlePrefix: String? = "com.bytedance.inputmethod"
+    /// 默认使用微信输入法；nil 表示独立语音 App（不切输入法）。
+    var imeBundlePrefix: String? = VoiceTriggerConfig.weChatIMEPrefix
 }
 
 struct MappingConfig: Codable {

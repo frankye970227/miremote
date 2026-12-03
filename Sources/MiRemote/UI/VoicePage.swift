@@ -20,7 +20,7 @@ struct VoicePage: View {
     @State private var checkTimer: Timer?
 
     private let triggerKeys: [(String, String)] = [
-        ("right_option", "右 Option ⌥（推荐）"), ("left_option", "左 Option ⌥"),
+        ("right_option", "右 Option ⌥"), ("left_option", "左 Option ⌥"),
         ("f13", "F13（Typeless / Superwhisper 常用）"), ("f5", "F5"), ("fn", "Fn"),
         ("right_cmd", "右 Command ⌘"), ("left_cmd", "左 Command ⌘"),
         ("right_ctrl", "右 Control ⌃"), ("left_ctrl", "左 Control ⌃"),

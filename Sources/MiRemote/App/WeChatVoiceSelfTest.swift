@@ -6,7 +6,10 @@ enum WeChatVoiceSelfTest {
         let preset = VoiceTriggerConfig.weChatPTT
         guard preset.keyName == "left_ctrl", preset.mode == .hold, preset.isWeChat,
               VoiceTriggerConfig.keyTable[preset.keyName] != nil,
-              !VoiceTriggerConfig().isWeChat else { return false }
+              VoiceTriggerConfig() == preset,
+              VoiceTriggerRouting.resolve(nil, bundleID: nil) == preset,
+              VoiceTriggerRouting.resolve(defaultConfig().voiceProfiles, bundleID: "com.openai.codex") == preset
+        else { return false }
 
         let rule = VoiceTriggerRule(keyName: preset.keyName, mode: preset.mode.rawValue,
                                     imeBundlePrefix: preset.imeBundlePrefix)
@@ -25,7 +28,8 @@ enum WeChatVoiceSelfTest {
         let legacy = Data(#"{"keyName":"right_option","mode":"hold","imeBundlePrefix":"com.bytedance.inputmethod"}"#.utf8)
         guard let oldRule = try? JSONDecoder().decode(VoiceTriggerRule.self, from: legacy),
               VoiceTriggerRouting.resolve(["global": oldRule], bundleID: nil)
-                == VoiceTriggerConfig() else { return false }
+                == VoiceTriggerConfig(keyName: "right_option", mode: .hold,
+                                      imeBundlePrefix: "com.bytedance.inputmethod") else { return false }
 
         let remote = VoiceBridgeApp.sessionPlan(forwardRemoteAudio: true, switchInput: true, trigger: true)
         let mac = VoiceBridgeApp.sessionPlan(forwardRemoteAudio: false, switchInput: false, trigger: true)

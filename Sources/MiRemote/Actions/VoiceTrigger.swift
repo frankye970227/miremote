@@ -12,9 +12,9 @@ import CoreGraphics
 struct VoiceTriggerConfig: Equatable {
     enum Mode: String { case hold, tap, double }
 
-    var keyName: String = "right_option"
+    var keyName: String = "left_ctrl"
     var mode: Mode = .hold
-    var imeBundlePrefix: String? = "com.bytedance.inputmethod"
+    var imeBundlePrefix: String? = VoiceTriggerConfig.weChatIMEPrefix
 
     static let weChatIMEPrefix = "com.tencent.inputmethod.wetype"
     /// 与本机微信输入法记录的「按住左 Control 说话」快捷键保持一致；
