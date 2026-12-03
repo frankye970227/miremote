@@ -6,11 +6,11 @@
 
 ## 让 AI 帮你安装
 
-下载 [安装 Skill](https://github.com/frankye970227/miremote/releases/download/v0.2.0/miremote-installer.zip)，交给可以联网、执行你本机命令的 AI 助手，然后说：
+下载 [安装 Skill](https://github.com/frankye970227/miremote/releases/download/v0.2.1/miremote-installer.zip)，交给可以联网、执行你本机命令的 AI 助手，然后说：
 
 > 请使用这个 Skill，帮我下载并安装小米遥控器，检查环境，再引导我连接遥控器。
 
-也可以直接把 [SKILL.md](https://github.com/frankye970227/miremote/releases/download/v0.2.0/SKILL.md) 文件交给 AI。它会获取经过校验的安装脚本，并完成下载、安装和检查。应用安装无需 Xcode、Homebrew 或创建签名证书。
+也可以直接把 [SKILL.md](https://github.com/frankye970227/miremote/releases/download/v0.2.1/SKILL.md) 文件交给 AI。它会获取经过校验的安装脚本，并完成下载、安装和检查。应用安装无需 Xcode、Homebrew 或创建签名证书。
 
 AI 在远端电脑或纯网页中运行时，需要将安装命令交给你在目标 Mac 上执行；它不能从远端为你的 Mac 授权或连接蓝牙。
 
@@ -49,7 +49,7 @@ AI 在远端电脑或纯网页中运行时，需要将安装命令交给你在�
 开发者需 Swift 6 工具链。使用以下命令直接生成公开发行包，无需开发者账号或本机签名证书：
 
 ```sh
-./scripts/package-public.sh v0.2.0
+./scripts/package-public.sh v0.2.1
 ```
 
 产物位置由脚本输出；构建中会运行内置自检。日常终端开发也可使用 `./build.sh` 和 `.build/miremote --self-test`。源代码的逻辑自检不代表每种硬件和输入法都已验收。
