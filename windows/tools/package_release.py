@@ -40,7 +40,11 @@ def package(tag: str, output: Path | None = None) -> dict:
         raise ValueError("The built executable no longer matches its checksums")
     if not (dist / "licenses").is_dir() or not list((dist / "licenses").iterdir()):
         raise ValueError("Dependency license files are missing")
-    installer_hash = sha256(SKILL / "scripts" / "install.ps1")
+    installer = SKILL / "scripts" / "install.ps1"
+    # Pin identical installer bytes for a cloned skill and the published
+    # single-file bootstrap, regardless of Git's platform newline conversion.
+    installer.write_bytes(installer.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    installer_hash = sha256(installer)
     skill_path = SKILL / "SKILL.md"
     skill_text, count = re.subn(r'installer-sha256: "[0-9a-f]{64}"', f'installer-sha256: "{installer_hash}"', skill_path.read_text(encoding="utf-8"))
     if count != 1:
@@ -65,7 +69,7 @@ def package(tag: str, output: Path | None = None) -> dict:
             continue
         if path.name.startswith(".env") or path.suffix.lower() in {".log", ".wav", ".pem", ".key", ".pfx", ".p12", ".exe"}:
             continue
-        if not (name.startswith(("windows/", "skills/", "Sources/", "Resources/", "scripts/", ".github/")) or name in {"LICENSE", "NOTICE", "README.md", ".gitignore", "Package.swift", "build.sh"}):
+        if not (name.startswith(("windows/", "skills/", "Sources/", "Resources/", "scripts/", ".github/")) or name in {"LICENSE", "NOTICE", "README.md", ".gitignore", ".gitattributes", "Package.swift", "build.sh"}):
             continue
         source_files.append((path, "miremote/" + name))
     write_zip(output / "MiRemote-Windows-source.zip", source_files)

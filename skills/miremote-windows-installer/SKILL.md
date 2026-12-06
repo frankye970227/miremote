@@ -6,7 +6,7 @@ metadata:
   version: "1.0.0"
   compatibility: "需要能在目标 Windows 11 x64 电脑执行 PowerShell 并联网的 AI 客户端。"
   source: "https://github.com/frankye970227/miremote"
-  installer-sha256: "2dfdfca93cd3ff0aa7a269e2290a2442a13cde6bc92e8886a74b396dc8c13fec"
+  installer-sha256: "7bc5d57dc513b87cb2d67c5a3acb1c69776167b1cc2391f684be6f1f5fa49907"
 ---
 
 # MiRemote Windows 安装助手
