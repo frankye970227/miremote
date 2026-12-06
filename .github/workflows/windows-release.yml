@@ -1,0 +1,78 @@
+name: Windows app and installer Skill
+
+on:
+  push:
+    branches: [codex/windows-installer-skill]
+    tags: ['windows-v*']
+  pull_request:
+    paths:
+      - 'windows/**'
+      - 'skills/miremote-windows-installer/**'
+      - '.github/workflows/windows-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WINDOWS_RELEASE_TAG: windows-v0.1.0-preview.1
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install locked build dependencies
+        shell: pwsh
+        run: |
+          python -m venv windows/.venv
+          windows/.venv/Scripts/python.exe -m pip install -r windows/requirements-lock.txt
+          windows/.venv/Scripts/python.exe -m pip install --no-deps -e windows
+      - name: Build and check the packaged application
+        shell: powershell
+        run: ./windows/build.ps1 -SkipInstall
+      - name: Package the application and Skill
+        shell: pwsh
+        run: windows/.venv/Scripts/python.exe windows/tools/package_release.py --tag "$env:WINDOWS_RELEASE_TAG"
+      - name: Test isolated installation and failed-update preservation
+        shell: pwsh
+        run: windows/.venv/Scripts/python.exe -m pytest windows/installer_tests -q
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: MiRemote-Windows-release
+          path: windows/artifacts/release/${{ env.WINDOWS_RELEASE_TAG }}/*
+          if-no-files-found: error
+  publish:
+    needs: package
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: MiRemote-Windows-release
+          path: release
+      - name: Publish Windows preview without changing the Mac latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$WINDOWS_RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'This version already exists; its files will not be overwritten.'
+            exit 0
+          fi
+          gh release create "$WINDOWS_RELEASE_TAG" \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title 'MiRemote Windows 0.1.0 开发预览与安装 Skill 1.0.0' \
+            --notes-file windows/RELEASE-NOTES.md \
+            release/MiRemote-Windows-x64.zip release/MiRemote-Windows-source.zip \
+            release/miremote-windows-installer.zip release/SKILL.md \
+            release/install.ps1 release/SHA256SUMS

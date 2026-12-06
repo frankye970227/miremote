@@ -1,5 +1,9 @@
 # MiRemote · 小米遥控器 for Mac
 
+Windows 移植开发版位于 [`windows/`](windows/README.md)，保留此 Mac 实现。Windows 版的运行、打包及尚待硬件验收的限制见该目录说明。
+
+Windows 用户可将独立的 [Windows 安装 Skill](https://github.com/frankye970227/miremote/releases/download/windows-v0.1.0-preview.1/miremote-windows-installer.zip) 或 [Windows SKILL.md](https://github.com/frankye970227/miremote/releases/download/windows-v0.1.0-preview.1/SKILL.md) 交给本机 AI 助手，完成成品下载、校验、安装和首次使用引导。
+
 把小米蓝牙遥控器 2 Pro 变成 Mac 的按键、鼠标和语音输入控制器。
 
 支持 **Apple Silicon Mac（M 系列芯片）、macOS 14 及以上**。其他遥控器型号、Intel Mac 和 Windows 暂未纳入本发行版的兼容范围。

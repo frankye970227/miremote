@@ -12,3 +12,10 @@ dist/
 *.p12
 *.pfx
 MiRemote-config.json
+__pycache__/
+.pytest_cache/
+.venv/
+*.egg-info/
+windows/build/
+windows/artifacts/
+windows/*.spec

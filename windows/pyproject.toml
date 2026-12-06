@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "miremote-windows"
+version = "0.1.0"
+description = "Windows port of frankye970227/miremote"
+requires-python = ">=3.12"
+dependencies = ["PySide6-Essentials>=6.8,<7", "bleak>=3.1,<4", "sounddevice>=0.5,<1", "pywinauto>=0.6.9,<0.7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "pyinstaller>=6,<7"]
+
+[project.gui-scripts]
+miremote-windows = "miremote_windows.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["miremote_windows*"]
+
+[tool.setuptools.package-data]
+miremote_windows = ["data/*.json", "data/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

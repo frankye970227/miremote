@@ -1,0 +1,5 @@
+Generated with the built-in imagegen tool.
+Edit target: Resources/AppIcon-master.png.
+Reference: user-provided navy/slate remote icon, 2026-12-05.
+
+Use case: precise-object-edit. Asset type: MiRemote Windows application icon. Image 1 is the edit target (white remote with circular directional pad, blue microphone button and rainbow audio waveform). Image 2 is ONLY a background-color reference (navy/slate blue gradient with a different simple remote). Change only the background of Image 1: replace its white rounded-square backdrop with an elegant deep navy and slate blue gradient sampled visually from Image 2, slate gray-blue at top (~#383e51), muted navy middle (~#293253), dark navy at bottom (~#171d32). Preserve Image 1's centered white remote, circular directional pad details, blue microphone and multicolor waveform, their positions and proportions. Keep soft natural shadow behind remote. Background fills square canvas edge to edge, without white frame, border, checkerboard, or extra artwork. No text. Do not replace the remote with Image 2's remote. Output one square production-ready app icon.
