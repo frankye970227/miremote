@@ -12,7 +12,7 @@ enum Preflight {
     }
 
     struct Snapshot {
-        var configPath: String
+        var customConfig: Bool
         var configuration: ConfigurationState
         var accessibility: EnvCheckState
         var inputMonitoring: EnvCheckState
@@ -47,7 +47,7 @@ enum Preflight {
             case .invalid:
                 result.append("[需处理] 配置不可读取、格式无效或版本不受支持；请检查文件，本次未覆盖")
             }
-            result.append("配置路径：\(configPath)")
+            result.append(customConfig ? "配置来源：指定文件" : "配置来源：默认位置")
             result.append(codexInstalled
                 ? "[正常] 已找到 Codex 应用（com.openai.codex）"
                 : "[提示] 未找到 Codex 应用（com.openai.codex），不影响其他应用的按键映射")
@@ -83,8 +83,8 @@ enum Preflight {
             }
             let voiceDeviceAvailable = voiceOutputAvailable && voiceInputAvailable
             result.append(voiceDeviceAvailable
-                ? "[正常] 虚拟声卡前缀「\(voiceDeviceName)」同时存在输入与输出通道"
-                : "[可选待准备] 虚拟声卡前缀「\(voiceDeviceName)」缺少\(missingAudioChannels)；按键功能不受影响")
+                ? "[正常] 指定的虚拟声卡同时存在输入与输出通道"
+                : "[可选待准备] 指定的虚拟声卡缺少\(missingAudioChannels)；按键功能不受影响")
             result.append("[待实测] 遥控器麦克风 → 虚拟声卡 → 输入法/听写工具 → Codex 输入框")
             result.append("本次未安装驱动、切换默认麦克风、发送按键或修改 hidutil 映射。")
 
@@ -136,7 +136,7 @@ enum Preflight {
         let productID = config?.settings.remoteProductID ?? RemoteIdentity.defaultProductID
         let voiceDeviceName = config?.settings.voiceOutputDevice ?? "BlackHole 2ch"
         return Snapshot(
-            configPath: url.path,
+            customConfig: configPath != nil,
             configuration: configuration,
             accessibility: EnvironmentCheck.accessibility().state,
             inputMonitoring: EnvironmentCheck.inputMonitoring().state,
@@ -167,7 +167,7 @@ enum Preflight {
     /// 纯报告/判定测试，不读真实权限，不扫描硬件，不写配置。
     static func selfCheck() -> Bool {
         var ready = Snapshot(
-            configPath: "/example/config.json", configuration: .valid,
+            customConfig: true, configuration: .valid,
             accessibility: .granted, inputMonitoring: .granted,
             remoteConnected: false,
             vendorID: RemoteIdentity.defaultVendorID, productID: RemoteIdentity.defaultProductID,
@@ -176,9 +176,11 @@ enum Preflight {
             codexInstalled: true, codexProfileConfigured: false)
         let pendingHardware = ready.lines().joined(separator: "\n")
         guard ready.exitCode == 0,
+              pendingHardware.contains("配置来源：指定文件"),
               pendingHardware.contains("待到货/连接"),
               pendingHardware.contains("完整可用性仍需到货后实测"),
               pendingHardware.contains("可选待准备"),
+              !pendingHardware.contains(ready.voiceDeviceName),
               !pendingHardware.contains("全部检查通过") else { return false }
         ready.remoteConnected = true
         guard ready.lines().contains(where: { $0.contains("尚不能据此证明每个按键或麦克风正常") }) else { return false }

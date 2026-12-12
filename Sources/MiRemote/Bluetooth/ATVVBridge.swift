@@ -197,7 +197,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         // 首选：系统已因 HID 保持连接，直接取回已连接外设（最常见路径）。
         let connected = central.retrieveConnectedPeripherals(withServices: [serviceUUID])
         if let p = connected.first {
-            log("ATVV_FOUND_CONNECTED name=\(p.name ?? "?")")
+            log("ATVV_FOUND_CONNECTED")
             connect(to: p)
             return
         }
@@ -324,7 +324,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             log("ATVV_DISCOVERED ignored (already connecting/connected)")
             return
         }
-        log("ATVV_DISCOVERED name=\(peripheral.name ?? "?") rssi=\(RSSI)")
+        log("ATVV_DISCOVERED rssi=\(RSSI)")
         connect(to: peripheral)
     }
 
@@ -335,7 +335,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             return
         }
         reconnectAttempt = 0
-        log("CONNECTED name=\(peripheral.name ?? "?")")
+        log("CONNECTED")
         // 同时发现 ATVV 与标准电池服务；电池纯只读旁路，不参与握手状态机。
         peripheral.discoverServices([serviceUUID, batteryServiceUUID])
     }
@@ -348,7 +348,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             log("CONNECT_FAILED ignored (stale peripheral)")
             return
         }
-        log("CONNECT_FAILED error=\(error?.localizedDescription ?? "nil")")
+        log("CONNECT_FAILED code=\((error as NSError?)?.code ?? 0)")
         self.peripheral?.delegate = nil
         self.peripheral = nil
         resetSessionState()
@@ -366,7 +366,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         // C7：优先用系统错误，否则用主动断连时暂存的原因；两者都无则 nil。
         let msg = error?.localizedDescription ?? pendingDisconnectReason
         pendingDisconnectReason = nil
-        log("DISCONNECTED error=\(msg ?? "nil")")
+        log("DISCONNECTED code=\((error as NSError?)?.code ?? 0)")
         delegate?.atvvDisconnected(error: msg)
         peripheral.delegate = nil
         self.peripheral = nil
@@ -379,7 +379,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard isCurrent(peripheral) else { return }
         if let error {
-            log("SERVICE_DISCOVERY_ERROR \(error.localizedDescription)")
+            log("SERVICE_DISCOVERY_ERROR code=\((error as NSError).code)")
             return
         }
         guard let service = peripheral.services?.first(where: { $0.uuid == serviceUUID }) else {
@@ -402,7 +402,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                     error: Error?) {
         guard isCurrent(peripheral) else { return }
         if let error {
-            log("CHAR_DISCOVERY_ERROR \(error.localizedDescription)")
+            log("CHAR_DISCOVERY_ERROR code=\((error as NSError).code)")
             return
         }
         // 电池服务分支：读一次 + 订阅 notify 后即返回，绝不进入下方 ATVV 特征齐备校验。
@@ -443,7 +443,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                     error: Error?) {
         guard isCurrent(peripheral) else { return }
         if let error {
-            log("NOTIFY_ERROR \(characteristic.uuid) \(error.localizedDescription)")
+            log("NOTIFY_ERROR \(characteristic.uuid) code=\((error as NSError).code)")
             return
         }
         if characteristic.uuid == audioUUID { audioSubscribed = characteristic.isNotifying }
@@ -461,7 +461,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                     error: Error?) {
         guard isCurrent(peripheral) else { return }
         if let error {
-            log("VALUE_ERROR \(characteristic.uuid) \(error.localizedDescription)")
+            log("VALUE_ERROR \(characteristic.uuid) code=\((error as NSError).code)")
             return
         }
         guard let data = characteristic.value else { return }
@@ -570,7 +570,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         probeBuffer.removeAll(keepingCapacity: true)
         waitingForResync = false
         accumulator = FrameAccumulator(frameSize: capsFrameLen)
-        log("AUDIO_START sessionID=\(hex16(sessionID))")
+        log("AUDIO_START")
         delegate?.atvvVoiceStarted()
     }
 
@@ -608,7 +608,7 @@ final class ATVVBridge: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func sendMicClose() {
         let payload = ATVVBridge.microphoneCloseCommand(version: protocolVersion,
                                                         sessionID: sessionID)
-        log("MIC_CLOSE \(hexBytes(payload))")
+        log("MIC_CLOSE")
         writeCommand(payload)
     }
 

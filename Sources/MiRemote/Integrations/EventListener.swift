@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CryptoKit
 import UserNotifications
 import os
 
@@ -159,7 +160,7 @@ final class EventListener: @unchecked Sendable {
         source.setCancelHandler { close(fd) }   // fd 只在取消完成后关闭
         source.resume()
         acceptSource = source
-        log?("事件监听已启动：\(path)")
+        log?("事件监听已启动")
     }
 
     func stop() {
@@ -229,11 +230,15 @@ final class EventListener: @unchecked Sendable {
         conn.idleTimer.cancel()
         conn.source.cancel()   // cancel handler 关闭 fd
         guard parse, let text = String(data: conn.data, encoding: .utf8) else { return }
+        receive(text)
+    }
+
+    func receive(_ text: String) {
         for line in text.split(separator: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty else { continue }
             guard let event = AgentEvent.parse(line: trimmed) else {
-                log?("事件解析失败，丢弃：\(trimmed.prefix(200))")
+                log?("事件解析失败，已丢弃")
                 continue
             }
             track(event)
@@ -246,15 +251,17 @@ final class EventListener: @unchecked Sendable {
 
 enum AgentNotifier {
 
-    static func describe(_ event: AgentEvent) -> (title: String, body: String) {
-        let dir = (event.cwd as NSString).lastPathComponent
-        let where_ = dir.isEmpty ? "" : "（\(dir)）"
+    // 兼容仍发送原始会话 ID 和消息的旧 hook。仅按事件类型显示，保留同会话同类提醒去重。
+    static func describe(_ event: AgentEvent) -> (title: String, identifier: String) {
+        let title: String
         switch event.kind {
-        case .waitingApproval: return ("Claude 在等你批准\(where_)", event.message)
-        case .agentNeedsInput: return ("Claude 需要你输入\(where_)", event.message)
-        case .agentDone:       return ("任务完成\(where_)", event.message)
-        case .showUI:          return ("MiRemote", "打开设置窗口")
+        case .waitingApproval: title = "Claude 在等你批准"
+        case .agentNeedsInput: title = "Claude 需要你输入"
+        case .agentDone:       title = "Claude 任务完成"
+        case .showUI:          title = "打开 MiRemote 设置"
         }
+        let digest = SHA256.hash(data: Data(event.session.utf8))
+        return (title, "miremote-\(Data(digest).base64EncodedString())-\(event.kind.rawValue)")
     }
 
     /// 未打包 CLI 下 UNUserNotificationCenter 会因无 bundle 身份抛
@@ -262,8 +269,8 @@ enum AgentNotifier {
     /// .app → 系统通知 + 提示音；裸二进制 → NSSound 提示音 + 日志。
     static func notify(_ event: AgentEvent, log: ((String) -> Void)? = nil) {
         guard event.kind != .showUI else { return }   // 由 GUI 层消费，不发通知
-        let (title, body) = describe(event)
-        log?("Agent 事件：\(title)\(body.isEmpty ? "" : " — \(body)")")
+        let (title, identifier) = describe(event)
+        log?("Agent 事件：\(title)")
         playSound(for: event.kind)
         guard Bundle.main.bundleURL.pathExtension == "app" else { return }
         let center = UNUserNotificationCenter.current()
@@ -271,9 +278,7 @@ enum AgentNotifier {
             guard granted else { return }
             let content = UNMutableNotificationContent()
             content.title = title
-            content.body = body
-            let req = UNNotificationRequest(identifier: "miremote-\(event.session)-\(event.kind.rawValue)",
-                                            content: content, trigger: nil)
+            let req = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
             center.add(req)
         }
     }

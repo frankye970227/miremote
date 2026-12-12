@@ -47,7 +47,7 @@ enum ConfigStore {
             try data.write(to: url, options: .atomic)
             return true
         } catch {
-            log("配置写入失败: \(error)")
+            log("配置写入失败，错误码 \((error as NSError).code)")
             return false
         }
     }
@@ -61,16 +61,16 @@ func loadOrCreateConfig(at path: String? = nil) -> MappingConfig {
             if cfg.version != loaded.version, ConfigStore.save(cfg, to: url) {
                 log("配置已升级到 v\(cfg.version)，已补齐内置 Profile（用户已有绑定保持不变）")
             }
-            log("配置已加载: \(url.path)")
+            log(path == nil ? "已加载默认路径的配置" : "已加载指定配置")
             return cfg
         }
         // Action 严格解码：未知 type/缺字段会走到这里。明确告知回退，绝不静默。
-        log("配置解析失败，使用默认配置（原文件保留未动）: \(url.path)")
+        log("配置解析失败，使用默认配置（原文件保留未动）")
         return defaultConfig()   // 不覆盖用户的问题文件，便于修复
     }
     let cfg = defaultConfig()
     if ConfigStore.save(cfg, to: url) {
-        log("已生成默认配置: \(url.path)")
+        log("已生成默认配置")
     }
     return cfg
 }
@@ -397,13 +397,13 @@ final class VoiceBridgeApp: ATVVBridgeDelegate {
     }
 
     func atvvConnected(deviceName: String) {
-        log("已连接: \(deviceName)")
+        log("遥控器已连接")
         print("READY")
         onConnection?(true, deviceName)
     }
 
     func atvvDisconnected(error: String?) {
-        log("断开连接\(error.map { ": \($0)" } ?? "")（自动重连中）")
+        log("遥控器已断开，正在自动重连")
         onConnection?(false, nil)
     }
 
@@ -549,7 +549,7 @@ final class VoiceBridgeApp: ATVVBridgeDelegate {
                 pendingMicSwitch = false
                 pendingTrigger = false
                 sessionBlocked = true
-                log("遥控器语音未启动：缺少 \(micDeviceName) 输入或 \(audioOutputName ?? "系统默认") 输出；请安装并连接 BlackHole，按键功能不受影响。")
+                log("遥控器语音未启动：缺少所选设备的输入或输出通道；请安装并连接 BlackHole，按键功能不受影响。")
                 return
             }
             if pendingMicSwitch {
@@ -559,10 +559,10 @@ final class VoiceBridgeApp: ATVVBridgeDelegate {
                 guard engaged else {
                     pendingTrigger = false
                     sessionBlocked = true
-                    log("遥控器语音未启动：无法切换到 \(micDeviceName) 输入，请检查 BlackHole；没有触发语音识别。")
+                    log("遥控器语音未启动：无法切换到指定的输入设备，请检查 BlackHole；没有触发语音识别。")
                     return
                 }
-                log("默认麦克风 → \(micDeviceName)")
+                log("已切换到指定的输入设备")
             }
             sessionAudioReady = outputReady && audioBridge.startStreamIfAvailable(sampleRate: 16000)
             if requiresRemoteAudio && !sessionAudioReady {
@@ -917,7 +917,7 @@ final class AppServices {
         }
         eventListener.start()
         health.startPeriodicChecks()
-        log("启动，输出设备: \(options.outputName ?? "系统默认")\(options.wavPath.map { "，WAV: \($0)" } ?? "")")
+        log("启动，输出设备: \(options.outputName == nil ? "系统默认" : "指定设备")\(options.wavPath == nil ? "" : "，已开启 WAV 录音")")
         bridge.start()
     }
 

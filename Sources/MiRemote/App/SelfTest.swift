@@ -1102,10 +1102,32 @@ enum SelfTest {
             expect(AgentEvent.parse(line: #"{"event":"reboot"}"#) == nil, "AgentEvent 未知事件丢弃")
         }
 
+        // 旧版 hook 仍可能发来原文，通知、通知 ID 和日志都不应带出这些字段。
+        do {
+            let listener = EventListener()
+            var logs: [String] = []
+            var events: [AgentEvent] = []
+            listener.log = { logs.append($0) }
+            listener.onEvent = { events.append($0) }
+            listener.receive("""
+            private-malformed
+            {"event":"waiting_approval","session":"private-session","cwd":"/private-project","message":"private-message"}
+            {"event":"agent_needs_input","session":"private-session","cwd":"/private-project","message":"private-message"}
+            {"event":"agent_done","session":"private-session","cwd":"/private-project","message":"private-message"}
+            """)
+            let descriptions = events.map(AgentNotifier.describe)
+            expect(logs.count == 1 && !logs[0].contains("private-"), "异常事件日志不回显输入")
+            expect(descriptions.count == 3 && descriptions.allSatisfy {
+                !$0.title.isEmpty && !$0.title.contains("private-") && !$0.identifier.contains("private-")
+            }, "旧版事件提醒仅按类型显示，不暴露项目、消息或会话 ID")
+            expect(listener.pendingApprovals.isEmpty && Set(descriptions.map(\.identifier)).count == 3,
+                   "同一会话保留事件类型区分及完成清理")
+        }
+
         // EV-2. socket 路径生成 + 等待列表状态机（同 session 去重、done 移除）
         do {
             expect(EventListener.socketPath().hasSuffix("/MiRemote/events.sock"),
-                   "events.sock 路径生成", EventListener.socketPath())
+                   "events.sock 路径生成")
             let listener = EventListener()
             listener.track(AgentEvent(kind: .waitingApproval, source: "cc", session: "a", cwd: "/1", message: "m1"))
             listener.track(AgentEvent(kind: .agentNeedsInput, source: "cc", session: "b", cwd: "/2", message: "m2"))

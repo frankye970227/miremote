@@ -10,7 +10,7 @@ enum PreparationApp {
         if let configPath {
             guard let loaded = ConfigStore.load(from: URL(fileURLWithPath: configPath)),
                   (1...MappingConfig.currentVersion).contains(loaded.version) else {
-                FileHandle.standardError.write(Data("准备配置无法读取、解析或版本不受支持：\(configPath)\n".utf8))
+                FileHandle.standardError.write(Data("指定配置无法读取、解析或版本不受支持。\n".utf8))
                 exit(2)
             }
             config = migrateConfigIfNeeded(loaded) // 仅内存迁移，不写回来源。
