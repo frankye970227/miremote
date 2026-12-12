@@ -88,4 +88,18 @@ source.write_text('let token = "ghp_' + "A" * 36 + '"\n')
 assert run(work / "credential-output").returncode != 0
 assert not (work / "credential-output").exists()
 print("PASS credential-shaped source is rejected")
+
+for label, value in [
+    ("email", "test-user" + "@" + "example.invalid"),
+    ("windows-path", "C:" + r"\Users\private\config.json"),
+    ("access-key", "LTAI" + "A" * 20),
+]:
+    source.write_text(value)
+    dest = work / label
+    result = run(dest)
+    assert result.returncode != 0 and not dest.exists()
+    assert value not in result.stderr + result.stdout
+source.write_text("test-user" + "@" + "users.noreply.github.com")
+assert run(work / "public-alias").returncode == 0
+print("PASS personal email, Windows paths and cloud IDs are rejected without echoing them")
 PY

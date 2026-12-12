@@ -166,10 +166,10 @@ while let argument = args.first {
         }
         do {
             let action = try JSONDecoder().decode(Action.self, from: Data(args.removeFirst().utf8))
-            FileHandle.standardError.write("执行动作: \(action)\n".data(using: .utf8)!)
+            FileHandle.standardError.write("正在执行指定动作\n".data(using: .utf8)!)
             ActionRunner().run(action)
         } catch {
-            FileHandle.standardError.write("动作 JSON 解析失败: \(error)\n".data(using: .utf8)!)
+            FileHandle.standardError.write("动作 JSON 解析失败，请检查动作类型和参数。\n".data(using: .utf8)!)
             exit(2)
         }
         // 等动作真正执行完再退出：宏在后台队列串行跑（可能远超 1s），shell 有

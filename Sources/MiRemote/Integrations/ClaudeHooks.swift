@@ -30,18 +30,19 @@ enum ClaudeHooks {
     #!/bin/bash
     # MiRemote hook 发信端：把 Claude Code hook 事件转成一行 JSON 发到本地 socket。
     # 用法：miremote-notify.sh <waiting_approval|agent_done|agent_needs_input>（hook stdin 喂 JSON）
+    # 与 Sources/MiRemote/Integrations/ClaudeHooks.swift 内嵌副本同步，仅发送事件和会话摘要。
     EVENT="${1:-waiting_approval}"
     SOCK="$HOME/Library/Application Support/MiRemote/events.sock"
     [ -S "$SOCK" ] || exit 0
     PAYLOAD=$(/usr/bin/python3 -c '
-    import json, sys
+    import hashlib, json, sys
     try:
         d = json.load(sys.stdin)
     except Exception:
         d = {}
-    print(json.dumps({"event": sys.argv[1], "source": "claude-code",
-                      "session": d.get("session_id", ""), "cwd": d.get("cwd", ""),
-                      "message": d.get("message", "")}))' "$EVENT" 2>/dev/null) || exit 0
+    session = d.get("session_id") if isinstance(d, dict) else None
+    digest = hashlib.sha256(session.encode()).hexdigest() if isinstance(session, str) and session else ""
+    print(json.dumps({"event": sys.argv[1], "source": "claude-code", "session": digest}))' "$EVENT" 2>/dev/null) || exit 0
     printf '%s\\n' "$PAYLOAD" | /usr/bin/nc -U -w 1 "$SOCK" >/dev/null 2>&1
     exit 0
     """
@@ -137,7 +138,7 @@ enum ClaudeHooks {
 
     static func install(settings: URL = settingsURL, script: URL = scriptURL) -> (message: String, code: Int32) {
         guard let root = load(settings) else {
-            return ("安装失败：\(settings.path) 不是合法 JSON，请手动检查后重试。", 1)
+            return ("安装失败：Claude Code 的 settings.json 不是合法 JSON，请检查后重试。", 1)
         }
         do {
             try FileManager.default.createDirectory(at: script.deletingLastPathComponent(),
@@ -145,10 +146,10 @@ enum ClaudeHooks {
             try scriptBody.write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
         } catch {
-            return ("安装失败：发信脚本写入失败（\(error.localizedDescription)）", 1)
+            return ("安装失败：发信脚本写入失败，请检查文件权限。", 1)
         }
         if isInstalled(root) {
-            return ("Claude Code hooks 已安装过，无需重复操作。", 0)
+            return ("Claude Code hooks 已安装，发信脚本已更新。", 0)
         }
         if FileManager.default.fileExists(atPath: settings.path) {
             let bak = settings.appendingPathExtension("miremote-bak")
@@ -158,21 +159,21 @@ enum ClaudeHooks {
         try? FileManager.default.createDirectory(at: settings.deletingLastPathComponent(),
                                                  withIntermediateDirectories: true)
         guard save(inject(into: root, scriptPath: script.path), to: settings) else {
-            return ("安装失败：\(settings.path) 写入失败。", 1)
+            return ("安装失败：无法写入 Claude Code 的 settings.json。", 1)
         }
         return ("已安装：Claude Code 等待批准/需要输入/任务完成时将通知 MiRemote（备份 settings.json.miremote-bak）。", 0)
     }
 
     static func uninstall(settings: URL = settingsURL, script: URL = scriptURL) -> (message: String, code: Int32) {
         guard let root = load(settings) else {
-            return ("卸载失败：\(settings.path) 不是合法 JSON，请手动检查。", 1)
+            return ("卸载失败：Claude Code 的 settings.json 不是合法 JSON，请检查后重试。", 1)
         }
         guard isInstalled(root) else {
             try? FileManager.default.removeItem(at: script)
             return ("Claude Code hooks 未安装，无需卸载。", 0)
         }
         guard save(remove(from: root), to: settings) else {
-            return ("卸载失败：\(settings.path) 写入失败。", 1)
+            return ("卸载失败：无法写入 Claude Code 的 settings.json。", 1)
         }
         try? FileManager.default.removeItem(at: script)
         return ("已卸载 MiRemote 的 Claude Code hooks（其它 hooks 未动）。", 0)
@@ -180,7 +181,7 @@ enum ClaudeHooks {
 
     static func status(settings: URL = settingsURL) -> String {
         installed(settings: settings)
-            ? "Claude Code hooks：已安装（\(settings.path)）"
+            ? "Claude Code hooks：已安装。"
             : "Claude Code hooks：未安装。运行 miremote --claude-hooks install 开启等待批准提醒。"
     }
 }

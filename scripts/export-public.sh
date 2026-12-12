@@ -62,7 +62,11 @@ patterns = [
     re.compile(b"/" + rb"Users/(?!<)[^/\s\"']+/"),
     re.compile(rb"-----BEGIN (?:RSA |EC |OPENSSH |ENCRYPTED )?PRIVATE KEY-----"),
     re.compile(rb"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})"),
-    re.compile(rb"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(rb"\b[A-Za-z]:[\\/]+Users[\\/]+(?!<)[^\\/\s\"']+[\\/]", re.I),
+    # Public GitHub aliases are OK. Never print an address that triggered refusal.
+    re.compile(rb"[\w.+%-]+@(?!users\.noreply\.github\.com\b)[\w.-]+\.[a-z]{2,}\b", re.I),
+    re.compile(rb"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
+    re.compile(rb"\bLTAI[A-Za-z0-9]{12,}\b"),
     re.compile(rb"\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}"),
 ]
 for source, target in mapping:

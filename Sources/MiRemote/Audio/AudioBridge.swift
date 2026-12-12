@@ -218,7 +218,7 @@ final class AudioBridge: PCMSink, @unchecked Sendable {
             return true
         } catch {
             stopOutputLocked()
-            NSLog("[AudioBridge] 启动失败，未向任何其他设备发送音频: \(error)")
+            NSLog("[AudioBridge] 启动失败，未向任何其他设备发送音频，错误码 \((error as NSError).code)")
             return false
         }
     }
@@ -390,7 +390,7 @@ final class AudioBridge: PCMSink, @unchecked Sendable {
         }
         outputUnit = unit
         ready = true
-        NSLog("[AudioBridge] 固定输出就绪: \(CoreAudioDevices.name(of: target) ?? String(target)) (device=\(target))，硬件输入关闭")
+        NSLog("[AudioBridge] 固定输出就绪，硬件输入关闭")
     }
 
     private func check(_ status: OSStatus, _ operation: String) throws {
@@ -439,7 +439,7 @@ final class WAVSink: PCMSink {
         do {
             try Self.writeWAV(samples: snapshot, sampleRate: sr, to: url)
         } catch {
-            NSLog("[WAVSink] 写文件失败: \(error)")
+            NSLog("[WAVSink] 写文件失败，错误码 \((error as NSError).code)")
         }
     }
 
