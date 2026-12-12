@@ -1,4 +1,5 @@
 import copy
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -20,6 +21,50 @@ APP = QApplication.instance() or QApplication([])
 
 
 class WindowsTests(unittest.TestCase):
+    def test_diagnostics_omit_raw_state_and_full_backups_require_confirmation(self):
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        config = default_config()
+        config["voice"]["device"] = "private-value"
+        config["settings"]["remoteDevicePath"] = "private-value"
+        config["profiles"]["global"]["ok"]["tap"] = action("shell", value="private-value")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            window = MainWindow(config, root / "private-value.json", smoke=True)
+            try:
+                window.observed_keys.update({"ok", "private-value"})
+                window.health.setPlainText("private-value")
+                window.append_log("private-value")
+                report = root / "report.json"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(report), "")):
+                    window.export_diagnostics()
+                data = json.loads(report.read_text(encoding="utf-8"))
+                self.assertNotIn("private-value", json.dumps(data))
+                self.assertNotIn("events", data)
+                self.assertNotIn("health", data)
+                self.assertEqual(data["observed_keys"], ["ok"])
+                self.assertFalse(data["hardware_tested"])
+
+                backup = root / "backup.json"
+                with patch.object(QFileDialog, "getSaveFileName", return_value=(str(backup), "")) as choose, \
+                        patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.No) as ask:
+                    window.export_config()
+                    choose.assert_not_called()
+                    self.assertFalse(backup.exists())
+                    ask.return_value = QMessageBox.StandardButton.Yes
+                    window.export_config()
+                    self.assertEqual(load(backup), config)
+            finally:
+                window.controller.close()
+
+    def test_voice_errors_do_not_expose_device_names(self):
+        from miremote_windows.voice import error_summary
+        self.assertNotIn("private-value", error_summary(OSError("private-value")))
+        with patch("miremote_windows.voice.audio_devices", return_value=[]):
+            with self.assertRaises(RuntimeError) as caught:
+                resolve_audio("private-value", "output")
+            self.assertNotIn("private-value", error_summary(caught.exception))
+            self.assertIn("输出设备", error_summary(caught.exception))
+
     def test_identity_filter(self):
         s = default_config()["settings"]
         self.assertTrue(matches(r"\\?\HID#VID_2717&PID_32B8&MI_00#7", s))

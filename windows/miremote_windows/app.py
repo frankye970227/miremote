@@ -42,6 +42,7 @@ class RuntimeWindow(QMainWindow):
         self.quitting = False
         self.overlay_dialog = None
         self.observed_keys = set()
+        self.matched_remote_devices = None
         self.setWindowTitle(f"MiRemote · 小米遥控器 for Windows")
         self.resize(1120, 820)
         self.setMinimumSize(1000, 740)
@@ -133,7 +134,7 @@ class RuntimeWindow(QMainWindow):
             self.controller.start()
         except Exception as e:
             self.controller.stop()
-            self.append_log(f"遥控器监听未启动: {e}")
+            self.append_log(f"遥控器监听未启动 ({type(e).__name__})")
             QMessageBox.warning(self,"遥控器监听未启动",f"{e}\n请在「通用」中打开体检查看详情。")
 
     def toggle(self):
@@ -179,7 +180,7 @@ class RuntimeWindow(QMainWindow):
                     match = next((i for i in range(1, combo.count()) if str(current).lower() in combo.itemText(i).lower()), 0)
                 combo.setCurrentIndex(max(0, match))
         except Exception as e:
-            self.append_log(f"音频枚举失败: {e}")
+            self.append_log(f"音频枚举失败 ({type(e).__name__})")
 
     def show_ble(self, entries):
         current = self.ble_combo.currentData()
@@ -204,10 +205,12 @@ class RuntimeWindow(QMainWindow):
                     self.device_combo.addItem(entry["path"], entry["path"])
             self.device_combo.setCurrentIndex(max(0, self.device_combo.findData(selected)))
             found = [e for e in entries if matches(e["path"], self.config["settings"])]
-            lines = [f"Windows：{sys.getwindowsversion().major}.{sys.getwindowsversion().minor} · build {sys.getwindowsversion().build}", f"配置：{self.path}", f"按键设备：发现 {len(found)} 个匹配设备" if found else "按键设备：未发现目标遥控器；请先配对并唤醒", "实体键事件：" + ("、".join(LABELS[k] for k in KEYS if k in self.observed_keys) if self.observed_keys else "尚未收到；界面模拟不计入"), "按键效果与语音出字：尚待用户在目标输入框验收", "返回／音量键：部分固件的事件会在 Windows 驱动层丢失，此版未安装驱动或注入组件", f"防重复捕获：{'已选择' if self.config['settings'].get('captureNative') else '监听模式'} · 待实机确认", "AI 提醒：服务运行时可接收本机 127.0.0.1:39497/notify"]
+            self.matched_remote_devices = len(found)
+            lines = [f"Windows：{sys.getwindowsversion().major}.{sys.getwindowsversion().minor} · build {sys.getwindowsversion().build}", f"按键设备：发现 {len(found)} 个匹配设备" if found else "按键设备：未发现目标遥控器；请先配对并唤醒", "实体键事件：" + ("、".join(LABELS[k] for k in KEYS if k in self.observed_keys) if self.observed_keys else "尚未收到；界面模拟不计入"), "按键效果与语音出字：尚待用户在目标输入框验收", "返回／音量键：部分固件的事件会在 Windows 驱动层丢失，此版未安装驱动或注入组件", f"防重复捕获：{'已选择' if self.config['settings'].get('captureNative') else '监听模式'} · 待实机确认", "AI 提醒：服务运行时可接收本机 127.0.0.1:39497/notify"]
             self.health.setPlainText("\n".join(lines))
         except Exception as e:
-            self.health.setPlainText(f"设备体检失败: {e}")
+            self.matched_remote_devices = None
+            self.health.setPlainText(f"设备体检失败 ({type(e).__name__})")
 
     def save_general(self):
         try:
@@ -242,6 +245,15 @@ class RuntimeWindow(QMainWindow):
             QMessageBox.warning(self, "自动启动未设置", str(e))
 
     def export_config(self):
+        answer = QMessageBox.warning(
+            self, "导出完整配置",
+            "备份可能包含命令、输入文本、设备地址和本机路径，请妥善保管。\n"
+            "如需向他人反馈问题，请使用「导出诊断」。\n\n继续导出完整配置吗？",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
         path, _ = QFileDialog.getSaveFileName(self, "导出 Windows 配置", "MiRemote-Windows-config.json", "JSON (*.json)")
         if path:
             save(self.config, path)
@@ -271,7 +283,18 @@ class RuntimeWindow(QMainWindow):
     def export_diagnostics(self):
         path, _ = QFileDialog.getSaveFileName(self, "导出诊断", "MiRemote-diagnostics.json", "JSON (*.json)")
         if path:
-            Path(path).write_text(json.dumps({"version": __version__, "health": self.health.toPlainText(), "events": self.logs.toPlainText(), "hardware_tested": False}, ensure_ascii=False, indent=2), encoding="utf-8")
+            # Never export rendered health text, event logs or the raw config.
+            report = {
+                "version": __version__,
+                "windows_build": sys.getwindowsversion().build,
+                "matched_remote_devices": self.matched_remote_devices,
+                "observed_keys": [key for key in KEYS if key in self.observed_keys],
+                "monitoring": self.controller.running,
+                "capture_native_requested": self.config["settings"].get("captureNative", True) is True,
+                "voice_enabled": self.config["voice"]["enabled"] is True,
+                "hardware_tested": False,
+            }
+            Path(path).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def create_tray(self):
         icon = QPixmap(32, 32)
@@ -296,7 +319,7 @@ class RuntimeWindow(QMainWindow):
         self.activateWindow()
 
     def notify(self, text):
-        self.append_log(text)
+        self.append_log("收到本机 AI 提醒")
         if self.tray:
             self.tray.showMessage("MiRemote", text)
 
@@ -338,7 +361,7 @@ class RuntimeWindow(QMainWindow):
                     if selected:
                         self.controller.run_action(action("system", value=selected))
             except Exception as e:
-                self.append_log(f"浮层操作未完成: {e}")
+                self.append_log(f"浮层操作未完成 ({type(e).__name__})")
             dialog.deleteLater()
         dialog.finished.connect(finished)
         dialog.show()

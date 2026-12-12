@@ -174,6 +174,7 @@ def save(config, path=None):
 
 
 def describe(a):
+    """Summary for the UI, simulator and event log. Keep user payloads in the editor."""
     if not a:
         return "继承／未设置"
     t = a["type"]
@@ -185,5 +186,12 @@ def describe(a):
     if t == "overlay":
         return {"window_picker": "选择窗口", "app_wheel": "选择应用", "system_menu": "系统功能菜单", "tutorial": "当前按键说明"}.get(a["value"], a["value"])
     if t == "tab_jump":
-        return f"跳转标签 {a['index']}" if a.get("index") else ("下一个标签" if a.get("dir", 1) > 0 else "上一个标签")
-    return {"mouse_mode": "切换鼠标模式", "focus_input": "聚焦输入框", "none": "不执行", "voice": "语音输入", "layer_toggle": "切换功能层", "layer_momentary": "临时功能层", "tab_jump": "切换标签", "macro": "多步宏"}.get(t, t) + (f" · {a['value']}" if "value" in a else "")
+        return f"跳转标签 {a['index']}" if type(a.get("index")) is int else ("下一个标签" if a.get("dir", 1) > 0 else "上一个标签")
+    if t in {"layer_toggle", "layer_momentary"}:
+        label = "切换功能层" if t == "layer_toggle" else "临时功能层"
+        return f"{label} · {a['value']}"
+    return {
+        "text": "输入文本", "shell": "PowerShell 命令", "open_app": "打开应用",
+        "mouse_mode": "切换鼠标模式", "focus_input": "聚焦输入框", "none": "不执行",
+        "voice": "语音输入", "macro": "多步宏", "delay": "等待", "window_cycle": "切换窗口",
+    }.get(t, "未知动作")

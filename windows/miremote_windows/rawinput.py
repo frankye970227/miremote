@@ -86,7 +86,7 @@ class NativeFilter(QAbstractNativeEventFilter):
                 self.owner.paths.clear()
                 self.owner.removed.emit()
         except Exception as e:
-            self.owner.log.emit(f"输入通道异常: {e}")
+            self.owner.log.emit(f"输入通道异常 ({type(e).__name__})")
         return False, 0
 
 
@@ -148,7 +148,7 @@ class InputService(QObject):
         try:
             w.send([w.key_input(event.vk, event.up, event.scan, event.extended)])
         except Exception as e:
-            self.log.emit(f"恢复键盘事件失败: {e}")
+            self.log.emit(f"恢复键盘事件失败 ({type(e).__name__})")
 
     def low_level(self, code, wp, lp):
         if code >= 0 and self.running:

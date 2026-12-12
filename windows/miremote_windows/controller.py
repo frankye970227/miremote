@@ -271,7 +271,7 @@ class Controller(QObject):
                 self.macro_deadline = 0
                 self.macro_focus_pending = False
         except Exception as e:
-            self.log.emit(f"动作未完成: {e}")
+            self.log.emit(f"动作未完成 ({type(e).__name__})")
 
     def background(self, fn):
         target = w.GetForegroundWindow()
@@ -281,7 +281,7 @@ class Controller(QObject):
                     return
                 fn()
             except Exception as e:
-                self.action_finished.emit(f"辅助功能动作未完成: {e}")
+                self.action_finished.emit(f"辅助功能动作未完成 ({type(e).__name__})")
         self.pool.submit(run)
 
     def start_notifications(self):
@@ -312,4 +312,4 @@ class Controller(QObject):
             self.server.daemon_threads = True
             threading.Thread(target=self.server.serve_forever, name="MiRemote notifications", daemon=True).start()
         except OSError as e:
-            self.log.emit(f"本地 AI 提醒接口不可用: {e}")
+            self.log.emit(f"本地 AI 提醒接口不可用 ({type(e).__name__})")

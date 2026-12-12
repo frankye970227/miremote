@@ -12,6 +12,14 @@ from . import win32 as w
 from .protocol import ATVVSession, SERVICE, TX, AUDIO, CONTROL, GET_CAPS, rms, Postprocessor
 
 
+class VoiceError(RuntimeError):
+    """User-facing voice instructions. Never include device names or addresses."""
+
+
+def error_summary(error):
+    return str(error) if isinstance(error, VoiceError) else type(error).__name__
+
+
 async def paired_remotes():
     """Retrieve paired remotes even while the HID connection stops advertising."""
     from winrt.windows.devices.bluetooth import BluetoothLEDevice
@@ -47,7 +55,7 @@ def resolve_audio(value, direction):
         exact = [d for d in entries if value == f"{d['name']} · {d['host']}"]
         matches = exact or ([d for d in entries if str(value).lower() in d["name"].lower()] if value else [])
     if not matches:
-        raise RuntimeError(f"未找到{'输出' if direction == 'output' else '输入'}设备：{value or '未选择'}")
+        raise VoiceError(f"未找到{'输出' if direction == 'output' else '输入'}设备，请检查语音设置")
     preferred = [d for d in matches if "WASAPI" in d["host"]]
     return (preferred or matches)[0]["index"]
 
@@ -153,7 +161,7 @@ class AudioPipeline:
 
     def target_valid(self):
         if w.GetForegroundWindow() != self.target:
-            raise RuntimeError("前台窗口已变化，已取消语音转发；请在目标输入框保持焦点")
+            raise VoiceError("前台窗口已变化，已取消语音转发；请在目标输入框保持焦点")
 
     def open_output(self):
         import sounddevice as sd
@@ -209,7 +217,7 @@ class AudioPipeline:
                         self.stream.write(data)
                 elif op == "play":
                     if not data:
-                        raise RuntimeError("本段没有收到音频")
+                        raise VoiceError("本段没有收到音频")
                     self.open_output()
                     cancelled = self.cancelled
                     if not cancelled.wait(0.35):
@@ -239,7 +247,7 @@ class AudioPipeline:
                 if generation == self.generation:
                     self.busy = False
                     self.activity(False)
-                self.log(f"语音未完成: {e}")
+                self.log(f"语音未完成: {error_summary(e)}")
 
 
 class VoiceService(QObject):
@@ -289,7 +297,7 @@ class VoiceService(QObject):
             self.status.emit(f"扫描完成 · {len(result)} 个 BLE 设备")
         except Exception as e:
             self.status.emit("蓝牙扫描失败")
-            self.log.emit(f"扫描失败: {e}")
+            self.log.emit(f"扫描失败: {error_summary(e)}")
 
     def start(self):
         if not self.config["voice"]["enabled"]:
@@ -321,21 +329,21 @@ class VoiceService(QObject):
                     if len(paired) == 1:
                         device = BLEDevice(paired[0]["address"], paired[0]["name"], None)
                     elif len(paired) > 1:
-                        raise RuntimeError("存在多个已配对遥控器，请在语音页扫描并选择一个")
+                        raise VoiceError("存在多个已配对遥控器，请在语音页扫描并选择一个")
                     else:
                         device = await BleakScanner.find_device_by_filter(lambda d, a: SERVICE in [u.lower() for u in a.service_uuids], timeout=8)
                 if not device:
-                    raise RuntimeError("未发现目标遥控器，请配对后按一个按键唤醒")
+                    raise VoiceError("未发现目标遥控器，请配对后按一个按键唤醒")
                 disconnected = asyncio.Event()
                 async with BleakClient(device, disconnected_callback=lambda _: self.loop.call_soon_threadsafe(disconnected.set), timeout=15) as client:
                     tx = client.services.get_characteristic(TX)
                     if not tx or not client.services.get_characteristic(AUDIO) or not client.services.get_characteristic(CONTROL):
-                        raise RuntimeError("此设备没有完整 ATVV 服务，不能用作遥控器麦克风")
+                        raise VoiceError("此设备没有完整 ATVV 服务，不能用作遥控器麦克风")
                     async def write(data):
                         try:
                             await client.write_gatt_char(tx, data, response="write-without-response" not in tx.properties)
                         except Exception as e:
-                            self.log.emit(f"ATVV 命令失败: {e}")
+                            self.log.emit(f"ATVV 命令失败: {error_summary(e)}")
                             disconnected.set()
                     def send(data):
                         task = asyncio.create_task(write(data))
@@ -344,13 +352,13 @@ class VoiceService(QObject):
                     caps_event = asyncio.Event()
                     def ready():
                         caps_event.set()
-                        self.status.emit(f"ATVV 已连接 · {device.name or device.address}")
+                        self.status.emit("ATVV 已连接")
                     session = ATVVSession(send, self.pipeline.begin, self.pipeline.feed, self.pipeline.end, self.log.emit, ready, self.config["voice"].get("gainDB", 0))
                     def control(sender, data):
                         try:
                             session.control(bytes(data))
                         except Exception as e:
-                            self.log.emit(f"ATVV 协议错误: {e}")
+                            self.log.emit(f"ATVV 协议错误: {error_summary(e)}")
                             disconnected.set()
                     await client.start_notify(AUDIO, lambda sender, data: session.audio(bytes(data)))
                     await client.start_notify(CONTROL, control)
@@ -370,12 +378,12 @@ class VoiceService(QObject):
                             await asyncio.wait_for(disconnected.wait(), timeout=60)
                         except asyncio.TimeoutError:
                             pass
-                    raise RuntimeError("蓝牙连接已断开")
+                    raise VoiceError("蓝牙连接已断开")
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 self.status.emit("未连接 · 将自动重试")
-                self.log.emit(f"蓝牙: {e}")
+                self.log.emit(f"蓝牙: {error_summary(e)}")
             finally:
                 if session:
                     session.streaming = False
@@ -411,7 +419,7 @@ class VoiceService(QObject):
                     self.release_computer_key()
             except Exception as e:
                 self.release_computer_key()
-                self.log.emit(f"电脑麦克风: {e}")
+                self.log.emit(f"电脑麦克风: {error_summary(e)}")
 
     def release_computer_key(self):
         rule,self.computer_rule=self.computer_rule,None
@@ -422,7 +430,7 @@ class VoiceService(QObject):
             elif rule is not None and rule["mode"]!="hold" and w.GetForegroundWindow()==self.computer_target:
                 w.stroke(rule["keyName"],rule.get("mods",[]))
         except Exception as e:
-            self.log.emit(f"语音快捷键释放失败: {e}")
+            self.log.emit(f"语音快捷键释放失败: {error_summary(e)}")
         self.activity.emit(False)
 
     def stop(self):

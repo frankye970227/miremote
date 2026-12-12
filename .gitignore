@@ -19,3 +19,5 @@ __pycache__/
 windows/build/
 windows/artifacts/
 windows/*.spec
+MiRemote-Windows-config.json
+MiRemote-diagnostics.json
